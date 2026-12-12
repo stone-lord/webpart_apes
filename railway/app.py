@@ -66,11 +66,13 @@ def create_app():
                     raise aiohttp.ClientError('Unexpected response')
                 return web.Response(body=await upstream.read(), status=upstream.status, content_type='application/json')
         except (aiohttp.ClientError, TimeoutError):
-            return web.json_response({'error': 'Нет связи с ботом. Если вы отправляли событие, проверьте Discord и повторите тот же запрос.'}, status=502)
+            return web.json_response({'error': 'Нет связи с ботом. Операция могла сохраниться: повторите тот же запрос, не создавая новую анкету или событие.'}, status=502)
 
     app.router.add_get('/healthz', lambda r: web.json_response({'ok': True}))
     app.router.add_get('/', index)
     app.router.add_get('/api/catalog', proxy)
+    app.router.add_get('/api/members/catalog', proxy)
+    app.router.add_post('/api/members', proxy)
     app.router.add_get('/api/events', proxy)
     app.router.add_post('/api/events', proxy)
     app.router.add_post('/api/events/{event_id}/cancel', proxy)

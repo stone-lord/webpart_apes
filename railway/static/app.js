@@ -103,7 +103,7 @@ function updateTags(){
  $('tag').required=!!forum?.requires_tag;
 }
 $('channel').addEventListener('change',updateTags);
-$('role-search').addEventListener('input',()=>{const q=$('role-search').value.toLocaleLowerCase();document.querySelectorAll('.role').forEach(r=>r.hidden=!r.dataset.name.includes(q));});
+$('role-search').addEventListener('input',()=>{const q=$('role-search').value.toLocaleLowerCase();document.querySelectorAll('#roles .role').forEach(r=>r.hidden=!r.dataset.name.includes(q));});
 $('event-form').addEventListener('input',preview);
 $('event-form').addEventListener('submit',async event=>{
  event.preventDefault();if(!ready||busy)return;
