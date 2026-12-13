@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-let ready=false, busy=false, pending=null, forums=[];
+let ready=false, busy=false, pending=null, forums=[], deletionPoll=null;
 async function api(path, options={}) {
  const response=await fetch(path,{...options,headers:{'Content-Type':'application/json','X-Panel-Request':'1',...(options.headers||{})}});
  if(response.status===401) throw new Error('Нет доступа. Обновите страницу и войдите снова.');
@@ -21,7 +21,7 @@ function preview(){
   const chip=document.createElement('span');chip.className='role-chip';chip.textContent=input.parentElement.querySelector('span').textContent;
   $('preview-roles').append(chip);
  }
- if(n>4){const more=document.createElement('span');more.className='role-chip';more.textContent='Ещё '+(n-4);$('preview-roles').append(more);} 
+ if(n>4){const more=document.createElement('span');more.className='role-chip';more.textContent='Ещё '+(n-4);$('preview-roles').append(more);}
  $('role-summary').textContent=n?'Выбрано ролей: '+n:'Выбрать роли';
 }
 function setEditor(open){
@@ -39,7 +39,10 @@ function filterEvents(){
 $('event-search').addEventListener('input',filterEvents);
 async function history(){
  try{
-  const data=await api('/api/events');$('events').replaceChildren();$('event-count').textContent=data.events.length;
+  const data=await api('/api/events');
+  if(data.events.some(event=>event.state==='deleting')&&!deletionPoll){deletionPoll=setInterval(()=>{if(!busy&&!document.querySelector('.rename-form:not([hidden])'))history();},5000);}
+  else if(!data.events.some(event=>event.state==='deleting')&&deletionPoll){clearInterval(deletionPoll);deletionPoll=null;}
+  $('events').replaceChildren();$('event-count').textContent=data.events.length;
   if(!data.events.length){
    const empty=document.createElement('div');empty.className='empty-list';
    const text=document.createElement('p');text.textContent='Событий пока нет.';
@@ -68,6 +71,7 @@ async function history(){
    for(const [key,label] of [['yes','Иду'],['no','Не иду'],['maybe','Возможно']]){const name=document.createElement('span');name.textContent=label;const count=document.createElement('b');count.textContent=event.votes[key];votes.append(name,count);}
    const state=document.createElement('span');state.className='event-state';
    if(event.state==='cancelled'){state.textContent='Отменено';state.classList.add('cancelled');}
+   else if(event.state==='deleting'){state.textContent='Удаляется';state.classList.add('started');}
    else if(event.state!=='published'){state.textContent='Проверить отправку';state.classList.add('cancelled');}
    else if(event.starts_at*1000<=Date.now()){state.textContent='Запись закрыта';state.classList.add('started');}
    else state.textContent='Запись открыта';
@@ -99,6 +103,18 @@ async function history(){
      try{await api('/api/events/'+encodeURIComponent(event.id)+'/cancel',{method:'POST',body:'{}'});notice('Событие отменено.',true);await history();}
      catch(error){notice(error.message);cancel.disabled=false;}
     });actions.append(cancel);
+   }
+   if(event.state==='deleting'&&event.deletion?.last_error){const error=document.createElement('p');error.className='error';error.textContent=event.deletion.last_error;main.append(error);}
+   if(['published','cancelled','deleting'].includes(event.state)){
+    const remove=document.createElement('button');remove.type='button';remove.className='delete-event';remove.textContent=event.state==='deleting'?'Удаляется…':'Удалить';remove.disabled=event.state==='deleting';remove.setAttribute('aria-label','Удалить событие: '+event.title);
+    remove.addEventListener('click',async()=>{
+     if(!confirm('Удалить событие «'+event.title+'»?\n\nБудут сразу удалены пост в Discord со всеми сообщениями, канал тактик, отдельная роль и лист события в таблице. Восстановить их через панель нельзя.'))return;
+     remove.disabled=true;
+     try{
+      await api('/api/events/'+encodeURIComponent(event.id)+'/delete',{method:'POST',body:JSON.stringify({confirmed:true})});
+      notice('Удаление запущено. Пост, тактики, роль и лист удаляются; при сбое бот повторит попытку.',true);await history();
+     }catch(error){notice(error.message);remove.disabled=false;}
+    });actions.append(remove);
    }
    row.append(dateCell,main,votes,state,actions);$('events').append(row);
   }
